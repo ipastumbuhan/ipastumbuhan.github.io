@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BATUMA - Bagian Tumbuhan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;800&display=swap');
+
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.85);
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            overflow-x: hidden; /* Mencegah scroll horizontal */
+            overflow-y: hidden; /* Mencegah body scroll, ditangani tiap screen */
+            background-color: #87CEEB; /* Warna langit */
+            touch-action: manipulation; /* Mencegah delay double-tap zoom di HP */
+        }
+
+        h1, h2, h3, .font-title {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        /* Standar UX Mobile Minimum Touch Target */
+        button, input, select {
+            min-height: 44px;
+        }
+
+        /* Container transisi antar layar */
+        .screen {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.4s ease-in-out;
+            position: absolute;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh; /* Menggunakan dvh agar sesuai layar asli mobile (termasuk address bar) */
+        }
+
+        .screen.active {
+            display: flex;
+            opacity: 1;
+            z-index: 10;
+        }
+
+        /* --- STYLING MINIGAME DAUN --- */
+        #game-screen {
+            background: url('https://images2.imgbox.com/8a/81/w5fo7JSl_o.png') center bottom / cover no-repeat, linear-gradient(to bottom, #87CEEB 60%, #90EE90 100%);
+            position: relative;
+            cursor: crosshair; /* Kursor menembak */
+        }
+
+        /* Animasi jatuh daun */
+        @keyframes fall {
+            0% {
+                transform: translateY(-50px) rotate(0deg) translateX(0);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(110vh) rotate(360deg) translateX(5vw);
+                opacity: 0;
+            }
+        }
+
+        .leaf {
+            position: absolute;
+            cursor: crosshair;
+            animation: fall linear forwards;
+            user-select: none;
+            z-index: 20;
+            transition: transform 0.1s;
+            touch-action: none; /* Cegah scroll saat nyentuh daun di HP */
+        }
+
+        .leaf:active {
+            transform: scale(0.6); /* Efek saat ditembak */
+        }
+
+        /* Efek partikel daun hilang terpusat dinamis */
+        .leaf-poof {
+            position: absolute;
+            pointer-events: none;
+            animation: poof 0.4s ease-out forwards;
+            z-index: 20;
+            /* Transform origin di-set di JS via translate untuk akurasi posisi */
+        }
+
+        @keyframes poof {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-radius: clamp(1rem, 3vw, 2rem); /* Border radius dinamis */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        /* Scrollbar kustom untuk panel yang bisa di-scroll */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(34, 197, 94, 0.5);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. START SCREEN -->
+    <div id="start-screen" class="screen flex-col items-center justify-center p-4 sm:p-8 z-50 bg-green-50 overflow-y-auto custom-scroll">
+        <div class="glass-panel p-6 sm:p-10 md:p-12 w-[95%] max-w-md lg:max-w-xl xl:max-w-2xl flex flex-col items-center text-center my-auto">
+            <img src="https://images2.imgbox.com/db/45/thWekTPi_o.png" alt="BATUMA Logo" class="w-48 sm:w-56 md:w-64 lg:w-72 xl:w-80 mb-4 sm:mb-6 lg:mb-8 drop-shadow-lg animate-bounce" onerror="this.src='https://via.placeholder.com/250?text=BATUMA'">
+            <h1 class="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl text-green-700 mb-2">BATUMA</h1>
+            <p class="text-lg sm:text-xl lg:text-2xl xl:text-3xl text-gray-700 mb-6 sm:mb-8 lg:mb-10 font-bold">Kuis Bagian & Fungsi Tumbuhan</p>
+            <button onclick="startGame()" class="w-full bg-green-500 hover:bg-green-600 text-white font-title text-xl sm:text-2xl lg:text-3xl py-3 sm:py-4 px-6 sm:px-8 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95">
+                MULAI PETUALANGAN!
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. GAME SCREEN (Menembak Daun) -->
+    <div id="game-screen" class="screen flex-col">
+        <!-- UI Info Target -->
+        <div class="absolute top-4 sm:top-6 lg:top-8 left-0 right-0 flex justify-center z-30 pointer-events-none px-4">
+            <div class="bg-white/90 px-6 py-2 sm:py-3 lg:px-10 lg:py-4 rounded-full shadow-md text-center max-w-sm w-full backdrop-blur-md">
+                <p class="font-bold text-gray-700 text-sm sm:text-base lg:text-xl">Tembak daun yang gugur!</p>
+                <p class="font-title text-2xl sm:text-3xl lg:text-4xl text-green-600"><span id="score-daun">0</span> / 5</p>
+            </div>
+        </div>
+        
+        <!-- Wadah daun jatuh -->
+        <div id="leaf-container" class="absolute inset-x-0 bottom-0 overflow-hidden pointer-events-none" style="top: 10vh;"></div>
+    </div>
+
+    <!-- 3. BIO FORM SCREEN -->
+    <div id="bio-screen" class="screen active flex-col items-center justify-start sm:justify-center p-4 sm:p-8 bg-green-50 z-50 overflow-y-auto custom-scroll">
+        <div class="glass-panel p-6 sm:p-8 lg:p-10 w-[95%] max-w-md lg:max-w-lg xl:max-w-2xl my-auto mt-8 sm:mt-auto">
+            <div class="text-center mb-6 lg:mb-8">
+                <img src="https://images2.imgbox.com/db/45/thWekTPi_o.png" alt="BATUMA" class="h-20 sm:h-24 lg:h-28 mx-auto mb-2 lg:mb-4 object-contain">
+                <h2 class="text-xl sm:text-2xl lg:text-3xl text-green-700 font-title">Selamat Datang di BATUMA!</h2>
+                <p class="text-sm sm:text-base lg:text-lg text-gray-600 mt-1">Sebelum memulai, isi biodata dulu ya!</p>
+            </div>
+
+            <form id="bio-form" onsubmit="simpanBiodata(event)" class="space-y-4 lg:space-y-6">
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1 text-sm sm:text-base lg:text-lg">Nama Kelompok</label>
+                    <input type="text" id="input-nama-kelompok" required class="w-full px-4 py-2 sm:py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white/80" placeholder="Contoh: Kelompok Bunga">
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-6">
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-1 text-sm sm:text-base lg:text-lg">Jumlah Anggota</label>
+                        <select id="input-jumlah-anggota" onchange="generateMemberInputs()" required class="w-full px-4 py-2 sm:py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white/80 cursor-pointer">
+                            <option value="2">2 Orang</option>
+                            <option value="4">4 Orang</option>
+                            <option value="5">5 Orang</option>
+                            <option value="6">6 Orang</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-1 text-sm sm:text-base lg:text-lg">Banyak Soal</label>
+                        <select id="input-soal" required class="w-full px-4 py-2 sm:py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white/80 cursor-pointer">
+                            <option value="15">15 Soal</option>
+                            <option value="20">20 Soal</option>
+                            <option value="25">25 Soal</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Wadah dinamis untuk input nama anggota -->
+                <div id="member-inputs-container" class="space-y-2 p-3 lg:p-4 border border-green-200 rounded-lg bg-white/60">
+                    <!-- Input anggota dirender otomatis via JS -->
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-6">
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-1 text-sm sm:text-base lg:text-lg">Asal Sekolah</label>
+                        <input type="text" id="input-sekolah" required class="w-full px-4 py-2 sm:py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white/80" placeholder="Contoh: SDN Ngadirejo 03">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-bold mb-1 text-sm sm:text-base lg:text-lg">Kelas</label>
+                        <input type="text" id="input-kelas" required class="w-full px-4 py-2 sm:py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white/80" placeholder="Contoh: 5A">
+                    </div>
+                </div>
+                
+                <button type="submit" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 sm:py-4 lg:py-5 lg:text-xl rounded-lg shadow-md transform transition active:scale-95 mt-6">
+                    LANJUT KE SAMBUTAN
+                </button>
+            </form>
+            
+            <!-- Tombol Login Admin -->
+            <div class="mt-4 lg:mt-6 text-center">
+                <button type="button" onclick="showAdminLogin()" class="text-xs sm:text-sm lg:text-base text-gray-400 hover:text-green-600 font-semibold transition p-2">Login Admin (Guru)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN LOGIN ADMIN -->
+    <div id="admin-login-screen" class="screen flex-col items-center justify-start sm:justify-center p-4 sm:p-8 bg-green-50 z-50 overflow-y-auto custom-scroll">
+        <div class="glass-panel p-6 sm:p-8 w-[95%] max-w-sm lg:max-w-md my-auto mt-10 mb-10 sm:my-auto">
+            <h2 class="text-2xl lg:text-3xl text-green-700 font-title mb-4 lg:mb-6 text-center">Akses Guru</h2>
+            <form onsubmit="checkAdminPassword(event)" class="space-y-4">
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1 text-sm lg:text-base">Password</label>
+                    <input type="password" id="admin-password" class="w-full px-4 py-3 lg:py-4 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 bg-white/80 text-lg" required placeholder="Masukkan password...">
+                    <p id="admin-error" class="text-red-500 text-sm mt-1 hidden">Password salah!</p>
+                </div>
+                <div class="flex gap-3 mt-4">
+                    <button type="button" onclick="closeAdmin()" class="w-1/2 bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 lg:py-4 rounded-lg transition">Batal</button>
+                    <button type="submit" class="w-1/2 bg-green-500 hover:bg-green-600 text-white font-bold py-3 lg:py-4 rounded-lg transition">Masuk</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- SCREEN DASHBOARD ADMIN (SPREADSHEET) -->
+    <div id="admin-dashboard-screen" class="screen flex-col bg-gray-100 z-50">
+        <div class="bg-green-600 p-3 sm:p-4 flex flex-col sm:flex-row justify-between items-center shadow-md gap-3">
+            <div class="flex items-center gap-2">
+                <img src="https://images2.imgbox.com/db/45/thWekTPi_o.png" class="h-6 sm:h-8 object-contain">
+                <h2 class="text-white font-title text-base sm:text-xl truncate">Dashboard Kuis</h2>
+            </div>
+            <div class="flex w-full sm:w-auto gap-2">
+                <button onclick="refreshAdminDashboard()" class="flex-1 sm:flex-none justify-center bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded font-bold shadow transition text-sm flex items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                    </svg>
+                    Refresh
+                </button>
+                <button onclick="closeAdmin()" class="flex-1 sm:flex-none justify-center bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded font-bold shadow transition text-sm">Logout</button>
+            </div>
+        </div>
+        <div class="flex-1 w-full h-full p-2 md:p-4 overflow-hidden">
+            <iframe id="admin-iframe" src="https://docs.google.com/spreadsheets/d/e/2PACX-1vR_waVWSn5saHd0A7H9nJJCKCxyrewEcvmXBcI4qL2vSMhCdegmrkq9Dtst3T1rJbtp0ojPDYa-mB0y/pubhtml?widget=true&amp;headers=false" class="w-full h-full border-0 rounded-lg bg-white shadow-lg"></iframe>
+        </div>
+    </div>
+
+    <!-- 4. QUIZ SCREEN -->
+    <div id="quiz-screen" class="screen flex-col items-center justify-center p-4 bg-green-50 overflow-y-auto custom-scroll">
+        <div class="glass-panel p-5 sm:p-8 md:p-10 w-[95%] max-w-2xl xl:max-w-4xl my-auto">
+            <div class="flex justify-between items-center mb-4 sm:mb-6 border-b pb-4">
+                <div class="flex items-center gap-2 lg:gap-4">
+                    <img src="https://images2.imgbox.com/db/45/thWekTPi_o.png" class="h-8 sm:h-10 lg:h-14 object-contain">
+                    <span class="font-title text-green-600 text-lg sm:text-xl lg:text-3xl">BATUMA</span>
+                </div>
+                <div class="font-bold text-gray-600 text-sm sm:text-base lg:text-xl bg-white/60 px-3 py-1 rounded-full border border-gray-200">
+                    Soal: <span id="current-question-num" class="text-green-600 text-base sm:text-lg lg:text-2xl">1</span> / <span id="total-questions">5</span>
+                </div>
+            </div>
+
+            <div id="question-container" class="mb-4 sm:mb-8">
+                <h3 id="question-text" class="text-lg sm:text-xl md:text-2xl lg:text-3xl xl:text-4xl font-bold text-gray-800 mb-6 lg:mb-10 text-center leading-relaxed">
+                    <!-- Pertanyaan akan dirender di sini -->
+                </h3>
+                <div id="options-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 lg:gap-6">
+                    <!-- Tombol opsi akan dirender di sini -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. RESULT SCREEN -->
+    <div id="result-screen" class="screen flex-col items-center justify-start sm:justify-center p-4 bg-green-50 overflow-y-auto custom-scroll">
+        <div class="glass-panel p-6 sm:p-8 lg:p-12 w-[95%] max-w-md lg:max-w-2xl xl:max-w-3xl text-center my-auto mt-8 sm:mt-auto">
+            <img src="https://images2.imgbox.com/db/45/thWekTPi_o.png" alt="BATUMA" class="h-20 sm:h-24 lg:h-32 mx-auto mb-4 drop-shadow-md object-contain">
+            <h2 class="text-2xl sm:text-3xl lg:text-4xl font-title text-green-700 mb-2">KUIS SELESAI!</h2>
+            
+            <!-- Indikator Simpan ke Apps Script -->
+            <p id="save-status" class="text-xs sm:text-sm lg:text-base font-bold text-yellow-600 mb-2 lg:mb-4 animate-pulse">Sedang mengirim data ke guru...</p>
+            
+            <div class="bg-white/60 p-4 sm:p-5 lg:p-6 rounded-xl my-4 text-left shadow-inner text-sm sm:text-base lg:text-lg border border-gray-100">
+                <p class="text-gray-700"><span class="font-bold">Kelompok:</span> <span id="result-nama"></span></p>
+                <p class="text-gray-600 text-xs sm:text-sm lg:text-base mb-2 lg:mb-4 italic">Anggota: <span id="result-anggota"></span></p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 lg:gap-2">
+                    <p class="text-gray-700"><span class="font-bold">Sekolah:</span> <span id="result-sekolah"></span></p>
+                    <p class="text-gray-700"><span class="font-bold">Kelas:</span> <span id="result-kelas"></span></p>
+                </div>
+            </div>
+
+            <div class="flex justify-around bg-white p-3 lg:p-5 rounded-xl shadow mb-4 lg:mb-6 border border-gray-100">
+                <div class="text-center w-1/2 border-r border-gray-200">
+                    <p class="text-gray-500 font-bold text-xs sm:text-sm lg:text-base uppercase">Benar</p>
+                    <p id="result-benar" class="text-2xl sm:text-3xl lg:text-4xl font-bold text-green-500 mt-1">0</p>
+                </div>
+                <div class="text-center w-1/2">
+                    <p class="text-gray-500 font-bold text-xs sm:text-sm lg:text-base uppercase">Salah</p>
+                    <p id="result-salah" class="text-2xl sm:text-3xl lg:text-4xl font-bold text-red-500 mt-1">0</p>
+                </div>
+            </div>
+
+            <div class="mb-6 lg:mb-8">
+                <p class="text-gray-600 font-bold mb-1 lg:mb-2 text-sm sm:text-base lg:text-xl uppercase tracking-wider">Skor Akhir</p>
+                <p id="result-score" class="font-title text-6xl sm:text-7xl lg:text-8xl xl:text-9xl text-orange-500 drop-shadow-md">100</p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 lg:gap-4 justify-center">
+                <button onclick="downloadWord()" class="w-full sm:w-auto flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 lg:py-4 px-6 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 flex items-center justify-center gap-2 lg:text-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 lg:h-6 lg:w-6" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                    Download Hasil
+                </button>
+                <button onclick="resetGame()" class="w-full sm:w-auto flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 lg:py-4 px-6 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 lg:text-lg">
+                    MAIN LAGI
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyJAi1wbFL5CFZ-nCmmEePqOvDkdZE94-wB14ZCz4nlTspYtx_6dc96HPjg8znYsK-f/exec'; 
+        // ==========================================
+
+        // --- DATA SOAL KUIS ---
+        const bankSoal = [
+            { pertanyaan: "Apa fungsi utama akar pada tumbuhan?", opsi: ["Menyerap air dan mineral", "Tempat fotosintesis", "Menarik perhatian serangga", "Melindungi biji"], jawabanBenar: 0 },
+            { pertanyaan: "Bagian tumbuhan yang berfungsi sebagai tempat fotosintesis (membuat makanan) adalah?", opsi: ["Batang", "Akar", "Daun", "Bunga"], jawabanBenar: 2 },
+            { pertanyaan: "Bagian yang berfungsi untuk menopang berdirinya tumbuhan dan mengangkut air adalah?", opsi: ["Buah", "Daun", "Batang", "Biji"], jawabanBenar: 2 },
+            { pertanyaan: "Alat perkembangbiakan generatif pada tumbuhan terdapat pada?", opsi: ["Akar", "Daun", "Batang", "Bunga"], jawabanBenar: 3 },
+            { pertanyaan: "Apa fungsi utama buah pada tumbuhan?", opsi: ["Menyerap cahaya", "Melindungi biji", "Pernapasan tumbuhan", "Menyerap air"], jawabanBenar: 1 },
+            { pertanyaan: "Zat hijau daun yang membantu menangkap cahaya matahari untuk fotosintesis disebut?", opsi: ["Kloroplas", "Klorofil", "Stomata", "Kambium"], jawabanBenar: 1 },
+            { pertanyaan: "Bagian bunga yang berfungsi sebagai alat kelamin jantan adalah?", opsi: ["Putik", "Kelopak", "Mahkota", "Benang Sari"], jawabanBenar: 3 },
+            { pertanyaan: "Alat pernapasan yang terdapat pada permukaan daun disebut?", opsi: ["Lentisel", "Stomata", "Xilem", "Floem"], jawabanBenar: 1 },
+            { pertanyaan: "Pada tumbuhan singkong, cadangan makanannya disimpan di bagian?", opsi: ["Daun", "Batang", "Akar", "Bunga"], jawabanBenar: 2 },
+            { pertanyaan: "Tumbuhan bernapas menghirup gas apa dan mengeluarkan gas apa?", opsi: ["Menghirup Oksigen, mengeluarkan Karbondioksida", "Menghirup Karbondioksida, mengeluarkan Oksigen", "Menghirup Nitrogen, mengeluarkan Oksigen", "Menghirup Karbondioksida, mengeluarkan Nitrogen"], jawabanBenar: 1 },
+            { pertanyaan: "Bagian bunga yang berfungsi sebagai alat kelamin betina adalah?", opsi: ["Benang sari", "Mahkota", "Putik", "Kelopak"], jawabanBenar: 2 },
+            { pertanyaan: "Pembuluh yang berfungsi mengangkut air dan mineral dari akar ke daun adalah?", opsi: ["Floem", "Xilem", "Kambium", "Stomata"], jawabanBenar: 1 },
+            { pertanyaan: "Pembuluh yang mengedarkan hasil fotosintesis dari daun ke seluruh tubuh tumbuhan adalah?", opsi: ["Xilem", "Floem", "Akar", "Klorofil"], jawabanBenar: 1 },
+            { pertanyaan: "Peristiwa jatuhnya serbuk sari ke kepala putik disebut?", opsi: ["Pembuahan", "Penyerbukan", "Pencangkokan", "Perkembangbiakan"], jawabanBenar: 1 },
+            { pertanyaan: "Pada tumbuhan tebu, cadangan makanan disimpan di bagian?", opsi: ["Daun", "Akar", "Batang", "Biji"], jawabanBenar: 2 },
+            { pertanyaan: "Bagian bunga yang berwarna-warni dan berfungsi untuk menarik perhatian serangga disebut?", opsi: ["Kelopak bunga", "Mahkota bunga", "Putik", "Benang sari"], jawabanBenar: 1 },
+            { pertanyaan: "Bagian bunga yang melindungi mahkota bunga ketika masih kuncup adalah?", opsi: ["Kelopak bunga", "Tangkai bunga", "Putik", "Biji"], jawabanBenar: 0 },
+            { pertanyaan: "Bentuk tulang daun pada daun pepaya dan singkong adalah?", opsi: ["Menyirip", "Sejajar", "Melengkung", "Menjari"], jawabanBenar: 3 },
+            { pertanyaan: "Tumbuhan bakau yang hidup di daerah rawa memiliki akar khusus untuk bernapas yang disebut?", opsi: ["Akar serabut", "Akar tunggang", "Akar napas", "Akar gantung"], jawabanBenar: 2 },
+            { pertanyaan: "Proses penyesuaian diri tumbuhan terhadap lingkungannya disebut?", opsi: ["Fotosintesis", "Respirasi", "Adaptasi", "Transpirasi"], jawabanBenar: 2 },
+            { pertanyaan: "Tumbuhan kaktus memiliki daun yang termodifikasi menjadi duri yang berfungsi untuk?", opsi: ["Memperindah bentuk", "Menyimpan air", "Melakukan fotosintesis", "Mengurangi penguapan"], jawabanBenar: 3 },
+            { pertanyaan: "Bagian batang yang berfungsi memperbesar ukuran batang pada tumbuhan dikotil adalah?", opsi: ["Kambium", "Epidermis", "Xilem", "Floem"], jawabanBenar: 0 },
+            { pertanyaan: "Akar pelekat yang terdapat pada tumbuhan sirih berfungsi untuk?", opsi: ["Menyimpan cadangan makanan", "Menempel pada tumbuhan atau benda lain", "Menyerap udara untuk bernapas", "Menyerap zat hara dari tumbuhan inang"], jawabanBenar: 1 },
+            { pertanyaan: "Tumbuhan putri malu akan mengatupkan daunnya jika disentuh. Hal ini menunjukkan ciri makhluk hidup yaitu?", opsi: ["Tumbuh dan berkembang", "Peka terhadap rangsang", "Bergerak aktif", "Membutuhkan makanan"], jawabanBenar: 1 }
+        ];
+
+        // --- STATE VARIABLE ---
+        let gameInterval;
+        let daunTertembak = 0;
+        const targetDaun = 5;
+        
+        let dataPemain = { namaKelompok: '', anggotaLengkap: '', sekolah: '', kelas: '', jumlahSoal: 15 };
+        let soalKuis = [];
+        let indexSoalSaatIni = 0;
+        let skor = 0;
+        let detailJawaban = [];
+        let nilaiAkhirGlobal = 0;
+
+        // --- MANAJEMEN LAYAR ---
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => {
+                s.classList.remove('active');
+                setTimeout(() => { if(!s.classList.contains('active')) s.style.display = 'none'; }, 400);
+            });
+            
+            const activeScreen = document.getElementById(screenId);
+            activeScreen.style.display = 'flex';
+            void activeScreen.offsetWidth;
+            activeScreen.classList.add('active');
+            
+            // Auto scroll ke atas saat ganti layar untuk mobile
+            if(activeScreen.classList.contains('overflow-y-auto')) {
+                activeScreen.scrollTop = 0;
+            }
+        }
+
+        // --- LOGIKA MINIGAME DAUN ---
+        function startGame() {
+            let banyakSoal = dataPemain.jumlahSoal;
+            soalKuis = acakArray([...bankSoal]).slice(0, banyakSoal);
+            
+            indexSoalSaatIni = 0;
+            skor = 0;
+            detailJawaban = []; 
+            document.getElementById('total-questions').innerText = banyakSoal;
+
+            lanjutMemburu();
+        }
+
+        function lanjutMemburu() {
+            showScreen('game-screen');
+            daunTertembak = 0;
+            document.getElementById('score-daun').innerText = daunTertembak;
+            document.getElementById('leaf-container').innerHTML = ''; 
+            
+            gameInterval = setInterval(spawnDaun, 800); 
+        }
+
+        function spawnDaun() {
+            const container = document.getElementById('leaf-container');
+            const leaf = document.createElement('img'); 
+            
+            const daunImages = [
+                'https://images2.imgbox.com/c9/0e/5nDXpr7x_o.png',
+                'https://images2.imgbox.com/db/18/ONe3NnDQ_o.png',
+                'https://images2.imgbox.com/71/f8/uFDfNNtc_o.png',
+                'https://images2.imgbox.com/f8/2b/jZRmvf63_o.png',
+                'https://images2.imgbox.com/11/1d/x6I1Gecx_o.png',
+                'https://images2.imgbox.com/8f/61/YdfKI9hH_o.png',
+                'https://images2.imgbox.com/1e/d3/v7nHh1s8_o.png',
+                'https://images2.imgbox.com/00/2c/PMLora7Y_o.png'
+            ];
+            leaf.src = daunImages[Math.floor(Math.random() * daunImages.length)];
+            
+            leaf.className = 'leaf drop-shadow-md';
+            // Pengaturan ukuran adaptif dengan CSS Clamp: Minimal 60px, proporsi layar 12%, Maksimal 150px
+            leaf.style.width = 'clamp(60px, 12vw, 150px)'; 
+            leaf.style.height = 'clamp(60px, 12vw, 150px)';
+            leaf.style.objectFit = 'contain';
+            leaf.style.pointerEvents = 'auto'; 
+            leaf.draggable = false; 
+            
+            // Start dari 5% s/d 85% area layar agar tidak keluar layar kiri-kanan
+            const startX = 5 + Math.random() * 80;
+            leaf.style.left = startX + 'vw';
+            
+            // Kecepatan adaptif
+            const fallDuration = 3 + Math.random() * 4;
+            leaf.style.animationDuration = fallDuration + 's';
+
+            // Event Touch/Click Responsive
+            const hitHandler = function(e) {
+                e.preventDefault(); // Mencegah emulasi klik ganda / scroll
+                let x = e.clientX || e.touches[0].clientX;
+                let y = e.clientY || e.touches[0].clientY;
+                tembakDaun(leaf, x, y);
+            };
+
+            leaf.addEventListener('mousedown', hitHandler);
+            leaf.addEventListener('touchstart', hitHandler, {passive: false});
+
+            container.appendChild(leaf);
+
+            setTimeout(() => {
+                if(leaf.parentNode) leaf.parentNode.removeChild(leaf);
+            }, fallDuration * 1000);
+        }
+
+        function tembakDaun(leafEl, x, y) {
+            if(!leafEl.parentNode) return; 
+
+            leafEl.parentNode.removeChild(leafEl);
+
+            const poof = document.createElement('img');
+            poof.src = 'https://images2.imgbox.com/78/6d/gN5blf8v_o.png';
+            poof.className = 'leaf-poof';
+            // Size poof disamakan skala adaptif
+            poof.style.width = 'clamp(80px, 15vw, 180px)';
+            poof.style.height = 'clamp(80px, 15vw, 180px)';
+            poof.style.objectFit = 'contain';
+            
+            // Posisi klik tepat tengah karena ada transform: translate(-50%,-50%) di css
+            poof.style.left = x + 'px'; 
+            poof.style.top = y + 'px';
+            
+            document.getElementById('game-screen').appendChild(poof);
+            
+            setTimeout(() => poof.remove(), 400);
+
+            daunTertembak++;
+            document.getElementById('score-daun').innerText = daunTertembak;
+
+            if (daunTertembak >= targetDaun) {
+                clearInterval(gameInterval);
+                setTimeout(() => {
+                    showScreen('quiz-screen');
+                    renderSoal();
+                }, 500);
+            }
+        }
+
+        // --- LOGIKA FORM BIODATA ---
+        function generateMemberInputs() {
+            const container = document.getElementById('member-inputs-container');
+            const count = parseInt(document.getElementById('input-jumlah-anggota').value);
+            container.innerHTML = ''; 
+            for (let i = 1; i <= count; i++) {
+                container.innerHTML += `
+                    <div>
+                        <input type="text" id="input-anggota-${i}" required class="w-full px-3 py-2 sm:px-4 sm:py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-400 text-sm sm:text-base lg:text-lg bg-white" placeholder="Nama Anggota ${i}">
+                    </div>
+                `;
+            }
+        }
+
+        function simpanBiodata(event) {
+            event.preventDefault(); 
+            
+            const namaKelompok = document.getElementById('input-nama-kelompok').value;
+            const count = parseInt(document.getElementById('input-jumlah-anggota').value);
+            let anggota = [];
+            for(let i=1; i<=count; i++){
+                anggota.push(document.getElementById(`input-anggota-${i}`).value);
+            }
+            const anggotaLengkap = anggota.join(', ');
+
+            const sekolah = document.getElementById('input-sekolah').value;
+            const kelas = document.getElementById('input-kelas').value;
+            let banyakSoal = parseInt(document.getElementById('input-soal').value);
+
+            if(banyakSoal > 25) banyakSoal = 25;
+            if(banyakSoal < 15) banyakSoal = 15;
+
+            dataPemain = { namaKelompok, anggotaLengkap, sekolah, kelas, jumlahSoal: banyakSoal };
+            
+            showScreen('start-screen');
+        }
+
+        function acakArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // --- LOGIKA KUIS ---
+        function renderSoal() {
+            const soalData = soalKuis[indexSoalSaatIni];
+            document.getElementById('current-question-num').innerText = indexSoalSaatIni + 1;
+            document.getElementById('question-text').innerText = soalData.pertanyaan;
+
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = ''; 
+
+            soalData.opsi.forEach((teksOpsi, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full bg-white border-2 border-green-200 hover:border-green-500 hover:bg-green-50 text-gray-700 font-bold py-3 px-4 sm:py-4 sm:px-6 lg:py-6 lg:px-8 rounded-xl shadow-sm transition text-left text-base sm:text-lg lg:text-xl xl:text-2xl min-h-[60px] sm:min-h-[80px] flex items-center justify-start';
+                btn.innerText = teksOpsi;
+                btn.onclick = () => pilihJawaban(index);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function pilihJawaban(indexJawabanDipilih) {
+            const soalData = soalKuis[indexSoalSaatIni];
+            
+            const optionsContainer = document.getElementById('options-container');
+            const buttons = optionsContainer.children;
+            for(let i=0; i<buttons.length; i++) {
+                buttons[i].disabled = true;
+                buttons[i].classList.remove('hover:bg-green-50', 'hover:border-green-500');
+            }
+
+            const isBenar = (indexJawabanDipilih === soalData.jawabanBenar);
+            
+            if(isBenar) {
+                buttons[indexJawabanDipilih].classList.add('bg-green-200', 'border-green-500');
+            } else {
+                buttons[indexJawabanDipilih].classList.add('bg-red-200', 'border-red-500');
+                buttons[soalData.jawabanBenar].classList.add('bg-green-200', 'border-green-500');
+            }
+            
+            detailJawaban.push({
+                pertanyaan: soalData.pertanyaan,
+                jawabanUser: soalData.opsi[indexJawabanDipilih],
+                jawabanBenar: soalData.opsi[soalData.jawabanBenar],
+                isBenar: isBenar
+            });
+            
+            if (isBenar) skor++;
+            indexSoalSaatIni++;
+
+            setTimeout(() => {
+                if (indexSoalSaatIni < soalKuis.length) {
+                    lanjutMemburu(); 
+                } else {
+                    tampilkanHasil(); 
+                }
+            }, 1200); 
+        }
+
+        // --- LOGIKA HASIL & KIRIM DATA ---
+        function tampilkanHasil() {
+            const jumlahSoal = soalKuis.length;
+            const benar = skor;
+            const salah = jumlahSoal - benar;
+            
+            if (jumlahSoal === 15) {
+                nilaiAkhirGlobal = Math.round(((benar * 20) / 3) * 100) / 100;
+            } else if (jumlahSoal === 20) {
+                nilaiAkhirGlobal = benar * 5;
+            } else if (jumlahSoal === 25) {
+                nilaiAkhirGlobal = benar * 4;
+            } else {
+                nilaiAkhirGlobal = Math.round((benar / jumlahSoal) * 100);
+            }
+
+            document.getElementById('result-nama').innerText = dataPemain.namaKelompok;
+            document.getElementById('result-anggota').innerText = dataPemain.anggotaLengkap;
+            document.getElementById('result-sekolah').innerText = dataPemain.sekolah;
+            document.getElementById('result-kelas').innerText = dataPemain.kelas;
+            document.getElementById('result-benar').innerText = benar;
+            document.getElementById('result-salah').innerText = salah;
+            
+            const scoreEl = document.getElementById('result-score');
+            scoreEl.innerText = nilaiAkhirGlobal;
+            
+            if(nilaiAkhirGlobal >= 80) {
+                scoreEl.className = 'font-title text-6xl sm:text-7xl lg:text-8xl xl:text-9xl text-green-500 drop-shadow-md';
+            } else if (nilaiAkhirGlobal >= 50) {
+                scoreEl.className = 'font-title text-6xl sm:text-7xl lg:text-8xl xl:text-9xl text-yellow-500 drop-shadow-md';
+            } else {
+                scoreEl.className = 'font-title text-6xl sm:text-7xl lg:text-8xl xl:text-9xl text-red-500 drop-shadow-md';
+            }
+
+            showScreen('result-screen');
+            kirimDataKeAppsScript(benar, salah);
+        }
+
+        function kirimDataKeAppsScript(benar, salah) {
+            const statusText = document.getElementById('save-status');
+            
+            if (APP_SCRIPT_URL === 'ISI_DENGAN_URL_WEB_APP_ANDA') {
+                statusText.innerText = "⚠️ Data tidak tersimpan (URL Apps Script belum diisi).";
+                statusText.className = "text-xs sm:text-sm lg:text-base font-bold text-red-500 mb-2 lg:mb-4";
+                return;
+            }
+
+            statusText.innerText = "Sedang mengirim data ke guru...";
+            statusText.className = "text-xs sm:text-sm lg:text-base font-bold text-yellow-600 mb-2 lg:mb-4 animate-pulse";
+
+            const payload = {
+                namaKelompok: dataPemain.namaKelompok,
+                anggotaLengkap: dataPemain.anggotaLengkap,
+                sekolah: dataPemain.sekolah,
+                kelas: dataPemain.kelas,
+                jumlahSoal: dataPemain.jumlahSoal,
+                benar: benar,
+                salah: salah,
+                nilaiAkhirGlobal: nilaiAkhirGlobal,
+                detailJawaban: detailJawaban
+            };
+
+            fetch(APP_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === "sukses") {
+                    statusText.innerText = "✅ Data berhasil tersimpan di server guru!";
+                    statusText.className = "text-xs sm:text-sm lg:text-base font-bold text-green-600 mb-2 lg:mb-4";
+                } else { throw new Error("Gagal menyimpan."); }
+            })
+            .catch(error => {
+                statusText.innerText = "❌ Gagal mengirim data. Pastikan internet stabil.";
+                statusText.className = "text-xs sm:text-sm lg:text-base font-bold text-red-500 mb-2 lg:mb-4";
+            });
+        }
+
+        function downloadWord() {
+            const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Hasil Kuis BATUMA</title><style>body { font-family: Arial, sans-serif; } table { border-collapse: collapse; width: 100%; margin-bottom: 20px; } th, td { border: 1px solid #000; padding: 8px; text-align: left; } th { background-color: #d4edda; } h2, h3 { color: #2e7d32; }</style></head><body>";
+            const footer = "</body></html>";
+            
+            let content = `<h2 style="text-align: center;">Laporan Hasil Kuis BATUMA</h2>`;
+
+            content += `<h3>A. Data Kelompok</h3>`;
+            content += `<table>
+                <tr><th width="30%">Nama Kelompok</th><td>${dataPemain.namaKelompok}</td></tr>
+                <tr><th>Anggota</th><td>${dataPemain.anggotaLengkap}</td></tr>
+                <tr><th>Asal Sekolah</th><td>${dataPemain.sekolah}</td></tr>
+                <tr><th>Kelas</th><td>${dataPemain.kelas}</td></tr>
+            </table>`;
+
+            const benar = skor;
+            const salah = soalKuis.length - skor;
+            content += `<h3>B. Ringkasan Nilai</h3>`;
+            content += `<table>
+                <tr><th width="33%" style="text-align:center;">Jawaban Benar</th><th width="33%" style="text-align:center;">Jawaban Salah</th><th width="34%" style="text-align:center;">Nilai Akhir</th></tr>
+                <tr><td style="text-align:center;">${benar}</td><td style="text-align:center;">${salah}</td><td style="text-align:center; font-size: 1.2em;"><b>${nilaiAkhirGlobal}</b></td></tr>
+            </table>`;
+
+            content += `<h3>C. Rincian Jawaban</h3>`;
+            content += `<table>
+                <tr>
+                    <th width="5%" style="text-align:center;">No</th>
+                    <th width="45%">Pertanyaan</th>
+                    <th width="25%">Jawaban Kamu</th>
+                    <th width="25%">Kunci Jawaban</th>
+                </tr>`;
+            
+            detailJawaban.forEach((item, index) => {
+                let userAnsColor = item.isBenar ? "green" : "red";
+                let statusIcon = item.isBenar ? "Benar" : "Salah";
+                content += `<tr>
+                    <td style="text-align:center;">${index + 1}</td>
+                    <td>${item.pertanyaan}</td>
+                    <td style="color:${userAnsColor}; font-weight:bold;">${item.jawabanUser} (${statusIcon})</td>
+                    <td>${item.jawabanBenar}</td>
+                </tr>`;
+            });
+            content += `</table>`;
+
+            const html = header + content + footer;
+            const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+            const url = 'data:application/vnd.ms-word;charset=utf-8,' + encodeURIComponent(html);
+            const filename = `Hasil_Kuis_${dataPemain.namaKelompok.replace(/\s+/g, '_')}.doc`;
+            
+            const downloadLink = document.createElement("a");
+            document.body.appendChild(downloadLink);
+            
+            if (navigator.msSaveOrOpenBlob) {
+                navigator.msSaveOrOpenBlob(blob, filename); 
+            } else {
+                downloadLink.href = url;
+                downloadLink.download = filename;
+                downloadLink.click();
+            }
+            document.body.removeChild(downloadLink);
+        }
+
+        function resetGame() {
+            document.getElementById('input-nama-kelompok').value = '';
+            document.getElementById('input-sekolah').value = '';
+            document.getElementById('input-kelas').value = '';
+            generateMemberInputs(); 
+            showScreen('bio-screen');
+        }
+
+        // --- LOGIKA ADMIN GURU ---
+        function showAdminLogin() {
+            document.getElementById('admin-password').value = '';
+            document.getElementById('admin-error').classList.add('hidden');
+            showScreen('admin-login-screen');
+        }
+
+        function checkAdminPassword(event) {
+            event.preventDefault();
+            const pw = document.getElementById('admin-password').value;
+            if (pw === 'nirmala0903') {
+                showScreen('admin-dashboard-screen');
+                refreshAdminDashboard(); 
+            } else {
+                document.getElementById('admin-error').classList.remove('hidden');
+            }
+        }
+
+        function refreshAdminDashboard() {
+            const iframe = document.getElementById('admin-iframe');
+            const currentSrc = iframe.src.split('&t=')[0]; 
+            iframe.src = currentSrc + '&t=' + new Date().getTime();
+        }
+
+        function closeAdmin() {
+            showScreen('bio-screen');
+        }
+
+        generateMemberInputs();
+
+    </script>
+</body>
+</html>
