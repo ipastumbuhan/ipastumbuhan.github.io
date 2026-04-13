@@ -268,7 +268,7 @@
                 if (tab === 'materi') renderMateri();
                 if (tab === 'video') renderVideo();
                 if (tab === 'lagu') renderLagu();
-                if (tab === 'kuis') renderQuiz();
+                if (tab === 'kuis') { window.location.href = 'kuis.html'; return; }
                 if (tab === '3d') render3D();
             }
             lucide.createIcons();
